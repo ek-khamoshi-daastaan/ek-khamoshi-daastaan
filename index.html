@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ek Khamoshi Daastaan — Secure Reader</title>
+<style>
+:root{font-family:Inter,system-ui,Arial,sans-serif;color:#f5f5f5;background:#0d0d0f}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#24242a,#0d0d0f 55%);display:flex;justify-content:center}
+.wrap{width:min(1050px,94vw);padding:34px 0}.card{background:#17171b;border:1px solid #34343b;border-radius:24px;padding:34px;box-shadow:0 25px 80px #0009}
+.cover{display:flex;gap:30px;align-items:center}.badge{width:125px;height:175px;border-radius:8px;background:linear-gradient(145deg,#4a3a2b,#15110e);display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;font-family:Georgia,serif;font-size:16px;box-shadow:0 15px 30px #0007}
+h1{font-family:Georgia,serif;font-size:38px;margin:0 0 10px}.muted{color:#a9a9b1;line-height:1.7}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}input{flex:1;min-width:240px;padding:15px;border-radius:12px;border:1px solid #555;background:#0e0e10;color:#fff;font-size:16px}button{padding:15px 20px;border:0;border-radius:12px;background:#f1eee8;color:#111;font-weight:800;cursor:pointer}button.secondary{background:#2b2b31;color:#fff}button:disabled{opacity:.5;cursor:not-allowed}.hidden{display:none!important}.msg{margin-top:14px;color:#ddd}.demo{margin-top:14px;padding:12px;border-radius:10px;background:#2d2818;color:#ffd970}.security{margin-top:22px;padding:14px;border:1px solid #34343b;border-radius:12px;color:#bdbdc6;font-size:13px;line-height:1.6}.reader{margin-top:20px;height:78vh;border:1px solid #3a3a42;border-radius:18px;overflow:hidden;background:#0b0b0d;position:relative}.reader iframe{width:100%;height:100%;border:0}.bar{display:flex;justify-content:space-between;align-items:center;margin-top:12px;color:#999;font-size:13px}.error{color:#ff9a9a}.ok{color:#a7e6bb}
+@media(max-width:650px){.cover{align-items:flex-start}.badge{width:90px;height:130px;font-size:12px}h1{font-size:28px}.card{padding:22px}}
+</style>
+</head>
+<body>
+<main class="wrap">
+<section class="card" id="login">
+  <div class="cover">
+    <div class="badge">EK<br>KHAMOSHI<br>DAASTAAN</div>
+    <div>
+      <h1>Ek Khamoshi Daastaan</h1>
+      <p class="muted">Private online reading room. Verify your phone with a one-time password to access the book.</p>
+    </div>
+  </div>
+
+  <div class="row">
+    <input id="phone" placeholder="+91XXXXXXXXXX" autocomplete="tel">
+    <button id="send">Send OTP</button>
+  </div>
+
+  <div id="otpBox" class="hidden">
+    <div class="row">
+      <input id="otp" inputmode="numeric" maxlength="6" placeholder="6-digit OTP" autocomplete="one-time-code">
+      <button id="verify">Verify & Open</button>
+    </div>
+  </div>
+
+  <div id="msg" class="msg"></div>
+  <div id="demo" class="demo hidden"></div>
+
+  <div class="security">
+    🔒 <b>Secure reader:</b> the PDF is stored outside the public web folder and is only streamed by the server after OTP verification. The app does not publish a permanent public PDF URL.
+  </div>
+</section>
+
+<section id="readerSection" class="hidden">
+  <div class="reader"><iframe id="reader" title="Secure book reader"></iframe></div>
+  <div class="bar">
+    <span class="ok">✓ Verified access</span>
+    <button class="secondary" id="logout">Close reader</button>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+$("send").onclick = async () => {
+  const phone = $("phone").value.trim();
+  $("msg").className = "msg";
+  $("msg").textContent = "Sending OTP…";
+  $("demo").classList.add("hidden");
+
+  try {
+    const r = await fetch("/api/request-otp", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({phone})
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Could not send OTP.");
+    $("msg").textContent = d.message;
+    $("otpBox").classList.remove("hidden");
+    if (d.demoOtp) {
+      $("demo").textContent = "DEMO OTP: " + d.demoOtp;
+      $("demo").classList.remove("hidden");
+    }
+  } catch(e) {
+    $("msg").className = "msg error";
+    $("msg").textContent = e.message;
+  }
+};
+
+$("verify").onclick = async () => {
+  const phone = $("phone").value.trim();
+  const otp = $("otp").value.trim();
+  $("msg").className = "msg";
+  $("msg").textContent = "Verifying…";
+
+  try {
+    const r = await fetch("/api/verify-otp", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({phone,otp})
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Verification failed.");
+
+    $("login").classList.add("hidden");
+    $("readerSection").classList.remove("hidden");
+
+    // The browser gets the PDF only after the authenticated session exists.
+    $("reader").src = "/api/book#toolbar=1&navpanes=0&view=FitH";
+    $("reader").onload = () => { $("msg").textContent = ""; };
+  } catch(e) {
+    $("msg").className = "msg error";
+    $("msg").textContent = e.message;
+  }
+};
+
+$("logout").onclick = async () => {
+  await fetch("/api/logout", {method:"POST"});
+  $("reader").src = "about:blank";
+  $("readerSection").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("otpBox").classList.add("hidden");
+  $("otp").value = "";
+  $("msg").textContent = "Reader closed. Verify again to reopen.";
+};
+</script>
+</body>
+</html>
