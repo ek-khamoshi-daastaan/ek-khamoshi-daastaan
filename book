@@ -1,0 +1,9 @@
+ek-khamoshi-daastaan/
+│
+├── book.pdf
+├── index.html          ← NEW, important
+├── server.js           ← REPLACE
+├── package.json        ← REPLACE
+├── render.yaml
+└── public/
+    └── index.html
