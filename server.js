@@ -176,9 +176,16 @@ app.post("/api/logout", (req, res) => {
   });
 });
 
-// Serve ONLY the application UI. There is deliberately no /public/book.pdf.
-app.use(express.static(path.join(__dirname, "public"), {
-  index: "index.html",
+// Serve the application UI explicitly from the repository root.
+// book.pdf is deliberately NOT in the public/static directory.
+app.get("/", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
+// Keep public assets available without exposing book.pdf.
+app.use("/public", express.static(path.join(__dirname, "public"), {
+  index: false,
   dotfiles: "deny",
   maxAge: 0
 }));
